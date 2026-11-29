@@ -1,0 +1,35 @@
+---
+- name: Respaldar configuracion del router
+  hosts: routers
+  gather_facts: false
+
+  tasks:
+    - name: Definir nombre del archivo con fecha y hora
+      set_fact:
+        ruta_respaldo: "{{ playbook_dir }}/respaldos/{{ inventory_hostname }}_{{ lookup('pipe', 'date +%Y%m%d_%H%M%S') }}.cfg"
+
+    - name: Crear carpeta de respaldos en DEVASC
+      file:
+        path: "{{ playbook_dir }}/respaldos"
+        state: directory
+        mode: "0700"
+      delegate_to: localhost
+
+    - name: Obtener configuracion con show running-config
+      ios_command:
+        commands:
+          - show running-config
+      register: configuracion
+      no_log: true
+
+    - name: Guardar configuracion en un archivo de DEVASC
+      copy:
+        content: "{{ configuracion.stdout[0] }}\n"
+        dest: "{{ ruta_respaldo }}"
+        mode: "0600"
+      delegate_to: localhost
+      no_log: true
+
+    - name: Mostrar ubicacion del respaldo
+      debug:
+        msg: "Respaldo guardado en: {{ ruta_respaldo }}"

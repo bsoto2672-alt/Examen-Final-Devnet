@@ -1,0 +1,77 @@
+---
+- name: Instalar Apache y configurar puerto 9999
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: true
+
+  tasks:
+    - name: Instalar Apache
+      apt:
+        name: apache2
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Configurar escucha en puerto 9999
+      lineinfile:
+        path: /etc/apache2/ports.conf
+        regexp: '^Listen (80|9999)$'
+        line: 'Listen 9999'
+        backup: true
+      notify: Reiniciar Apache
+
+    - name: Configurar sitio en puerto 9999
+      lineinfile:
+        path: /etc/apache2/sites-available/000-default.conf
+        regexp: '^<VirtualHost \*:(80|9999)>'
+        line: '<VirtualHost *:9999>'
+        backup: true
+      notify: Reiniciar Apache
+
+    - name: Crear pagina del examen
+      copy:
+        dest: /var/www/html/index.html
+        mode: "0644"
+        content: |
+          <!DOCTYPE html>
+          <html lang="es">
+          <head>
+            <meta charset="utf-8">
+            <title>Examen Final Devnet</title>
+          </head>
+          <body>
+            <h1>Examen Final Devnet</h1>
+            <p>Braulio Andres Soto Nuñez</p>
+            <p>Servidor Apache funcionando en el puerto 9999.</p>
+          </body>
+          </html>
+
+    - name: Comprobar sintaxis de Apache
+      command: /usr/sbin/apache2ctl configtest
+      changed_when: false
+
+    - name: Habilitar e iniciar Apache
+      service:
+        name: apache2
+        enabled: true
+        state: started
+
+    - name: Aplicar cambios pendientes
+      meta: flush_handlers
+
+    - name: Verificar respuesta HTTP en puerto 9999
+      uri:
+        url: http://127.0.0.1:9999
+        status_code: 200
+      register: respuesta
+
+    - name: Mostrar resultado de la verificacion
+      debug:
+        msg: "Apache responde con HTTP {{ respuesta.status }} en puerto 9999"
+
+  handlers:
+    - name: Reiniciar Apache
+      service:
+        name: apache2
+        state: restarted
